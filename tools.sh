@@ -50,8 +50,16 @@ git_env() {
   fi
 }
 
+# Node 22.18 or newer: Tweak runs some .ts files straight with Node, which an older 22 cannot (2026-11-29, an nvm
+# 22.15 was taken as "Node 22", and every new version crashed at start). The same number is in
+# scripts/app/node-fits.mjs (NODE_MIN), held by src/__tests__/nodeFits.test.ts.
+NODE_MIN=22.18
+node_fits() { # [node]: that Node is NODE_MIN or newer
+  "${1:-node}" -e 'const [a,b]=process.versions.node.split(".").map(Number),[x,y]=process.argv[1].split(".").map(Number);process.exit(a>x||(a===x&&b>=y)?0:1)' "$NODE_MIN" >/dev/null 2>&1
+}
+
 ensure_node() {
-  if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 22 ]; then return 0; fi
+  if command -v node >/dev/null && node_fits node; then return 0; fi
   [ -n "${TWEAK_FAKE_DOWNLOAD:-}" ] && { _fake node; return 0; }
   mkdir -p "$TOOLS" && cd "$TOOLS" || return 1
   local sums f; sums=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt) || return 1
