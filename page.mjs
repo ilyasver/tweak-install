@@ -48,6 +48,7 @@ const W = {
   vpn: 'Connect to the Wix VPN. Tweak carries on by itself once it is on.',
   starting: 'Starting Tweak…',
   openHere: 'Tweak opens in this window. If it does not, press Open Tweak.',
+  stillComing: 'Your project’s code downloads inside Tweak. Its screen says so until it is ready.',
   openButton: 'Open Tweak',
   later: 'To open Tweak later, press Cmd+Space and type Tweak, or find it in Launchpad.',
 };
@@ -167,8 +168,8 @@ export function pageHtml(state) {
   } else {
     const title = state.login ? W.welcome.replace('{login}', esc(state.login)) : 'Tweak';
     at = 2;
-    if (p?.open && state.tweakUp) { at = 3; body = `<h1>${title}</h1>${note('check', W.openHere)}<div class="again"><a class="button" href="${MOVE_URL}">${W.openButton}</a></div><p class="hint">${W.later}</p><script>location.replace(${JSON.stringify(MOVE_URL)})</script>`; }
-    else if (p?.open) { at = 3; body = `<h1>${title}</h1>${note('clock', W.starting)}<p class="hint">${W.later}</p>`; }
+    if (p?.open && state.tweakUp) { at = 3; body = `<h1>${title}</h1>${note('check', W.openHere)}<div class="again"><a class="button" href="${MOVE_URL}">${W.openButton}</a></div><p class="hint">${W.stillComing}</p><p class="hint">${W.later}</p><script>location.replace(${JSON.stringify(MOVE_URL)})</script>`; }
+    else if (p?.open) { at = 3; body = `<h1>${title}</h1>${note('clock', W.starting)}<p class="hint">${W.stillComing}</p><p class="hint">${W.later}</p>`; }
     else if (p?.failed) body = `<h1>${title}</h1>${note('warning', esc(p.failed))}<p class="hint">${esc(p.next ?? '')}</p>`;
     else body = `<h1>${title}</h1>
       <p class="step">${esc(p?.step ?? 1)} of ${esc(p?.of ?? 5)} · ${esc(p?.label ?? 'Getting ready')}</p>
@@ -181,7 +182,7 @@ export function pageHtml(state) {
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@300..800&family=Funnel+Sans:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 <style>${CSS}</style>
-<script>let last=${JSON.stringify(JSON.stringify(state))};setInterval(()=>fetch("/state").then(r=>r.text()).then(t=>{if(t===last)return;last=t;return fetch("/").then(r=>r.text()).then(h=>{const d=new DOMParser().parseFromString(h,"text/html"),n=d.querySelector(".col"),o=document.querySelector(".col");if(!n||!o)return location.assign("/");o.replaceWith(n);n.querySelectorAll("script").forEach(s=>new Function(s.textContent)())})}).catch(()=>{}),1200)</script>
+<script>let last=${JSON.stringify(JSON.stringify(state))};let miss=0;const installerGone=(last)=>{const c=document.querySelector(".col");if(c)c.innerHTML=last.includes('"open":true')?'<h1>Tweak is installed</h1><p class="lede">Press Cmd+Space and type Tweak.</p><a class="button" href="http://tweak.localhost:5170/">Open Tweak</a>':'<h1>This page stopped</h1><p class="lede">Paste the install line again.</p>'};setInterval(()=>fetch("/state").then(r=>r.text()).then(t=>{miss=0;if(t===last)return;last=t;return fetch("/").then(r=>r.text()).then(h=>{const d=new DOMParser().parseFromString(h,"text/html"),n=d.querySelector(".col"),o=document.querySelector(".col");if(!n||!o)return location.assign("/");o.replaceWith(n);n.querySelectorAll("script").forEach(s=>new Function(s.textContent)())})}).catch(()=>{if(++miss===3)installerGone(last)}),1200)</script>
 </head><body><main><div class="brand"><div class="art" aria-hidden="true"></div><div class="mark">${WORDMARK(56)}</div><p class="promise">${W.promise}</p></div>
 <div class="side"><div class="col">${dots(at)}${body}</div></div></main></body></html>`;
 }

@@ -138,7 +138,12 @@ export TWEAK_INSTALL_APP="$(git rev-parse --short=8 HEAD 2>/dev/null)"   # which
 LOCK_SUM=$(shasum -a 256 package-lock.json 2>/dev/null | cut -c1-16)
 
 step vpn
-progress 4 35 "Getting Tweak’s parts" "About 4 GB, once."
+# What has arrived, counted from the folder itself (2026-12-24: the typed size was wrong, about twice what the folder holds).
+parts_words() {
+  local mb; mb=$(du -sm node_modules 2>/dev/null | cut -f1)
+  echo "${mb:-0} MB so far, $(ls node_modules 2>/dev/null | wc -l | tr -d ' ') parts."
+}
+progress 4 35 "Getting Tweak’s parts" "Downloaded once."
 WAITED=0
 until curl -s -o /dev/null --max-time 6 "$REG"; do
   [ "$WAITED" -ge "${TWEAK_REGISTRY_WAIT_SEC:-180}" ] && stop "The package server does not answer. Turn on the Wix VPN, then paste the same line again." no-answer
@@ -147,7 +152,7 @@ done
 step packages
 if [ -d node_modules ] && [ "$(cat "$HOME/Tweak/.parts-sum" 2>/dev/null)" = "$LOCK_SUM" ]; then STEP_NOTE="cached=true"; ( true ) & CI=$!   # the same parts as last time: nothing to download
 else ( npm ci --no-audit --no-fund >> "$LOG" 2>&1 && echo "$LOCK_SUM" > "$HOME/Tweak/.parts-sum" ) & CI=$!; fi
-p=35; while kill -0 $CI 2>/dev/null; do sleep 3; [ $p -lt 80 ] && p=$((p + 1)); progress 4 $p "Getting Tweak’s parts" "About 4 GB, once. $(ls node_modules 2>/dev/null | wc -l | tr -d ' ') parts so far."; done
+p=35; while kill -0 $CI 2>/dev/null; do sleep 3; [ $p -lt 80 ] && p=$((p + 1)); progress 4 $p "Getting Tweak’s parts" "$(parts_words)"; done
 wait $CI || stop "Tweak’s parts did not download."
 # The camera's own Chrome (about 100 MB) is optional: without it the camera borrows the person's Chrome.
 # It keeps downloading after this script ends and is never waited on: on the Wix VPN it can stall, and an
@@ -169,5 +174,6 @@ step   # the last step's time; page.mjs reports "install finished" once Tweak an
 printf '{"step":5,"of":5,"pct":100,"label":"Tweak is open","open":true}\n' > "$PROG"
 echo "Tweak is installed and open."
 echo "To open Tweak later, press Cmd+Space and type Tweak, or find it in Launchpad."
+printf '\nTo use Tweak from your own Claude, run:\n  claude plugin marketplace add ~/Tweak/tweak-app/plugins && claude plugin install tweak-drafts@tweak\nIt adds Tweak'"'"'s guide, Tweak'"'"'s tools and Tweak'"'"'s locks to your Claude. Remove it any time with: claude plugin uninstall tweak-drafts@tweak\n'
 }
 main "$@"

@@ -187,7 +187,7 @@ export function installMessage(ev, base) {
   return m;
 }
 
-/** The Mac's facts worth knowing next to a start or a failure: disk above all (Tweak's parts are about 4 GB). */
+/** The Mac's facts worth knowing next to a start or a failure: disk above all (Tweak's parts are about 1.6 GB on disk). */
 function macFacts(home) {
   const out = { arch: process.arch, cpus: os.cpus().length, memGb: Math.round(os.totalmem() / 2 ** 30), ...machineNow() };
   try { const s = fs.statfsSync(home); out.diskGb = Math.round((s.bavail * s.bsize) / 2 ** 30); } catch { /* unknown */ }
