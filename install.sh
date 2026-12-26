@@ -150,10 +150,11 @@ until curl -s -o /dev/null --max-time 6 "$REG"; do
   progress 4 35 "Getting Tweak’s parts" "" true; sleep 5; WAITED=$((WAITED + 5))
 done
 step packages
-if [ -d node_modules ] && [ "$(cat "$HOME/Tweak/.parts-sum" 2>/dev/null)" = "$LOCK_SUM" ]; then STEP_NOTE="cached=true"; ( true ) & CI=$!   # the same parts as last time: nothing to download
+p=35; CI=""
+if [ -d node_modules ] && [ "$(cat "$HOME/Tweak/.parts-sum" 2>/dev/null)" = "$LOCK_SUM" ]; then STEP_NOTE="cached=true"   # the same parts as last time: nothing to download, so no size is said
 else ( npm ci --no-audit --no-fund >> "$LOG" 2>&1 && echo "$LOCK_SUM" > "$HOME/Tweak/.parts-sum" ) & CI=$!; fi
-p=35; while kill -0 $CI 2>/dev/null; do sleep 3; [ $p -lt 80 ] && p=$((p + 1)); progress 4 $p "Getting Tweak’s parts" "$(parts_words)"; done
-wait $CI || stop "Tweak’s parts did not download."
+while [ -n "$CI" ] && kill -0 "$CI" 2>/dev/null; do sleep 3; [ $p -lt 80 ] && p=$((p + 1)); progress 4 $p "Getting Tweak’s parts" "$(parts_words)"; done
+[ -z "$CI" ] || wait "$CI" || stop "Tweak’s parts did not download."
 # The camera's own Chrome (about 100 MB) is optional: without it the camera borrows the person's Chrome.
 # It keeps downloading after this script ends and is never waited on: on the Wix VPN it can stall, and an
 # install would sit at "Opening Tweak" waiting for it (2026-10-25, Omer's Mac stopped there). Its time and exit code
