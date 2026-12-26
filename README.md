@@ -1,5 +1,10 @@
 # Tweak installer
 
+The page to send a new person is `get-tweak.html` (self-contained, not published yet).
+
+`chrome.html` is the page a Mac without Google Chrome gets; `install.sh` downloads it, so it is copied to the public repo
+with `page-html.mjs` and the rest. It is made from `page-html.mjs` (installerPage.test.ts says when it is out of date).
+
 The one line that installs Tweak on a Mac:
 
     curl -fsSL https://raw.githubusercontent.com/ilyasver/tweak-install/main/install.sh | bash

@@ -111,3 +111,10 @@ ensure_git() {
   git_env
   git --version >/dev/null && git ls-remote https://github.com/desktop/dugite-native HEAD >/dev/null
 }
+
+# ROOM FOR TWEAK'S PARTS (the new look, 2026-12-26): about 4 GB, looked at before the large download.
+# The parts already here are thrown away first (npm ci), so their room counts as free (HERE_KB, read once by install.sh).
+SPACE_NEED_KB=4000000
+free_kb() { df -Pk "$HOME" 2>/dev/null | awk 'NR==2{print $4}'; }
+enough_space() { local kb; kb=$(free_kb); case "$kb" in ''|*[!0-9]*) return 0;; esac; [ "$((kb + ${HERE_KB:-0}))" -ge "$SPACE_NEED_KB" ]; }   # unreadable never stops an install
+free_words() { local kb; kb=$(free_kb); case "$kb" in ''|*[!0-9]*) echo "very little";; *) if [ "$kb" -lt 1000000 ]; then echo "less than 1 GB"; else echo "$((kb / 1000000)) GB"; fi;; esac; }
