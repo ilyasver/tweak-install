@@ -22,8 +22,8 @@ progress() { # step pct label [line] [vpn]
 }
 stop() { # sentence [reason]: the install stops here, and reports the step it stopped in
   report_stop "${2:-}"
-  printf '{"step":0,"of":5,"pct":0,"label":"Stopped","failed":"%s","next":"Paste the same line in Terminal again. If it stops again, send ~/Tweak/install.log to Ilya."}\n' "$1" > "$PROG"
-  printf '\n%s\nPaste the same line again to retry. If it stops again, send ~/Tweak/install.log to Ilya.\n' "$1" >&2
+  printf '{"step":0,"of":5,"pct":0,"label":"Stopped","failed":"%s","kind":"%s","free":"%s","next":"Paste the same line in Terminal again. If it stops again, send ~/Tweak/install.log to the Tweak team."}\n' "$1" "${2:-}" "${FREE:-}" > "$PROG"
+  printf '\n%s\nPaste the same line again to retry. If it stops again, send ~/Tweak/install.log to the Tweak team.\n' "$1" >&2
   exit 1
 }
 
@@ -75,16 +75,20 @@ step checks
 
 [ "$(uname)" = Darwin ] || stop "Tweak runs on a Mac." not-mac
 [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 13 ] || stop "Tweak needs macOS 13 or newer." old-macos
-if [ ! -d "/Applications/Google Chrome.app" ] && [ ! -d "$HOME/Applications/Google Chrome.app" ]; then open https://www.google.com/chrome; stop "Tweak opens in Google Chrome. Install Chrome, then paste the same line again." no-chrome; fi
+if [ ! -d "/Applications/Google Chrome.app" ] && [ ! -d "$HOME/Applications/Google Chrome.app" ]; then
+  # Said on a page too, in whatever browser this Mac has (no Node yet, so the page is a plain file).
+  if [ -n "${TWEAK_INSTALL_LOCAL:-}" ]; then cp "$TWEAK_INSTALL_LOCAL"/chrome.html "$DIR/" 2>/dev/null; else curl -fsSLo "$DIR/chrome.html" --max-time 20 "$RAW/chrome.html"; fi
+  open "$DIR/chrome.html" 2>/dev/null || open https://www.google.com/chrome
+  stop "Get Google Chrome first. Tweak opens in it, so the install waits. Google Chrome is not on this Mac. Once Chrome is in, paste the line in Terminal again." no-chrome; fi
 
 # The installer's own files: from the public repo, or from a local folder in a test run. The reports' sender is
 # optional and never waited on: it downloads in the background and appears whole (mv), or not at all, and until it is
 # here a report is skipped.
 step download
 rm -f "$DIR/telemetry.mjs"
-if [ -n "${TWEAK_INSTALL_LOCAL:-}" ]; then cp "$TWEAK_INSTALL_LOCAL"/tools.sh "$TWEAK_INSTALL_LOCAL"/page.mjs "$DIR/"; cp "$TWEAK_INSTALL_LOCAL"/telemetry.mjs "$DIR/" 2>/dev/null
+if [ -n "${TWEAK_INSTALL_LOCAL:-}" ]; then cp "$TWEAK_INSTALL_LOCAL"/tools.sh "$TWEAK_INSTALL_LOCAL"/page.mjs "$TWEAK_INSTALL_LOCAL"/page-html.mjs "$DIR/"; cp "$TWEAK_INSTALL_LOCAL"/telemetry.mjs "$DIR/" 2>/dev/null
 else if [ -n "$TELL" ]; then ( curl -fsSLo "$DIR/telemetry.mjs.part" --max-time 20 "$RAW/telemetry.mjs" && mv "$DIR/telemetry.mjs.part" "$DIR/telemetry.mjs" ) < /dev/null > /dev/null 2>&1 & fi
-  for f in tools.sh page.mjs; do curl -fsSLo "$DIR/$f" "$RAW/$f" || stop "Could not download the installer. Check the internet connection." no-network; done; fi
+  for f in tools.sh page.mjs page-html.mjs; do curl -fsSLo "$DIR/$f" "$RAW/$f" || stop "Could not download the installer. Check the internet connection." no-network; done; fi
 source "$DIR/tools.sh"
 
 # A check only, nothing downloaded: say early that the VPN will be needed.
@@ -143,17 +147,29 @@ parts_words() {
   local mb; mb=$(du -sm node_modules 2>/dev/null | cut -f1)
   echo "${mb:-0} MB so far, $(ls node_modules 2>/dev/null | wc -l | tr -d ' ') parts."
 }
-progress 4 35 "Getting Tweak’s parts" "Downloaded once."
+progress 4 35 "Getting Tweak’s parts, about 4 GB" "Downloaded once."
 WAITED=0
 until curl -s -o /dev/null --max-time 6 "$REG"; do
   [ "$WAITED" -ge "${TWEAK_REGISTRY_WAIT_SEC:-180}" ] && stop "The package server does not answer. Turn on the Wix VPN, then paste the same line again." no-answer
-  progress 4 35 "Getting Tweak’s parts" "" true; sleep 5; WAITED=$((WAITED + 5))
+  progress 4 35 "Getting Tweak’s parts, about 4 GB" "" true; sleep 5; WAITED=$((WAITED + 5))
 done
 step packages
+PARTS_HERE=""; [ -d node_modules ] && [ "$(cat "$HOME/Tweak/.parts-sum" 2>/dev/null)" = "$LOCK_SUM" ] && PARTS_HERE=1
+# Room for the large download, looked at first: it waits here and goes on by itself once there is room.
+WAITED=0
+HERE_KB=0; [ -z "$PARTS_HERE" ] && [ -d node_modules ] && HERE_KB=$(du -sk node_modules 2>/dev/null | awk '{print $1}')
+case "$HERE_KB" in ''|*[!0-9]*) HERE_KB=0;; esac
+until [ -n "$PARTS_HERE" ] || enough_space; do
+  FREE=$(free_words)
+  [ "$WAITED" -ge "${TWEAK_SPACE_WAIT_SEC:-900}" ] && stop "Not enough space on this Mac. Tweak needs about 4 GB, and this Mac has $FREE free. Empty the Trash or move large files away." no-space
+  [ "$WAITED" = 0 ] && printf 'Make some room. Tweak needs about 4 GB, and this Mac has %s free.\nEmpty the Trash or move large files away. The install goes on from the same place.\n' "$FREE"
+  printf '{"step":4,"of":5,"pct":35,"label":"Not enough space on this Mac","space":true,"free":"%s"}\n' "$FREE" > "$PROG.tmp" && mv "$PROG.tmp" "$PROG"
+  sleep 3; WAITED=$((WAITED + 3))
+done
 p=35; CI=""
-if [ -d node_modules ] && [ "$(cat "$HOME/Tweak/.parts-sum" 2>/dev/null)" = "$LOCK_SUM" ]; then STEP_NOTE="cached=true"   # the same parts as last time: nothing to download, so no size is said
+if [ -n "$PARTS_HERE" ]; then STEP_NOTE="cached=true"   # the same parts as last time: nothing to download, so no size is said
 else ( npm ci --no-audit --no-fund >> "$LOG" 2>&1 && echo "$LOCK_SUM" > "$HOME/Tweak/.parts-sum" ) & CI=$!; fi
-while [ -n "$CI" ] && kill -0 "$CI" 2>/dev/null; do sleep 3; [ $p -lt 80 ] && p=$((p + 1)); progress 4 $p "Getting Tweak’s parts" "$(parts_words)"; done
+while [ -n "$CI" ] && kill -0 "$CI" 2>/dev/null; do sleep 3; [ $p -lt 80 ] && p=$((p + 1)); progress 4 $p "Getting Tweak’s parts, about 4 GB" "$(parts_words)"; done
 [ -z "$CI" ] || wait "$CI" || stop "Tweak’s parts did not download."
 # The camera's own Chrome (about 100 MB) is optional: without it the camera borrows the person's Chrome.
 # It keeps downloading after this script ends and is never waited on: on the Wix VPN it can stall, and an
